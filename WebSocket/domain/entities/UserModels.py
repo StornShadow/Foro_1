@@ -24,6 +24,9 @@ class UserCreate(BaseModel):
     userRolId: int
     userCreatorId: Optional[int] = None
 
+class UserLogin(BaseModel):
+    userName: str
+    userPassword: str
 
 class UserUpdate(BaseModel):
     userId: int

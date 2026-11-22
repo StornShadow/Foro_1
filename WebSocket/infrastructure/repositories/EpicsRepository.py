@@ -1,34 +1,35 @@
-from infrastructure.database.connection import get_connection
 from domain.entities.EpicsModels import EpicCreate, EpicUpdate
+from domain.shared.operationResult import OperationResult
+from domain.shared.queryResult import QueryResult
 
-class EpicRepository:
-    
-    def insert_epic(self, epic: EpicCreate):
-        conn = get_connection()
-        cursor = conn.cursor()
+from infrastructure.database.base_repository import BaseRepository
 
-        o_Numero = 0
-        o_MensajeTecnico = ""
-        o_MensajeUsuario = ""
 
-        try:
-            cursor.execute("""
-                EXEC [SQM_GENERAL].[USP_Epics]
-                    @i_epicName = ?,
-                    @i_epicSummary = ?,
-                    @i_epicDescription = ?,
-                    @i_epicParentLink = ?,
-                    @i_epicOwner = ?,
-                    @i_epicStartDate = ?,
-                    @i_epicDueDate = ?,
-                    @i_epicPriority = ?,
-                    @i_epicCreatorId = ?,
-                    @i_epicStatus = ?,
-                    @w_Accion = 'I',
-                    @o_Numero = ? OUTPUT,
-                    @o_MensajeTecnico = ? OUTPUT,
-                    @o_MensajeUsuario = ? OUTPUT
-            """, (
+class EpicRepository(BaseRepository):
+    SP_NAME = "[SQM_GENERAL].[USP_Epics]"
+
+    def insert_epic(
+        self,
+        epic: EpicCreate,
+        creator_id: int = None
+    ) -> OperationResult:
+
+        return self.execute_operation(
+            f"""
+            EXEC {self.SP_NAME}
+                @i_epicName = ?,
+                @i_epicSummary = ?,
+                @i_epicDescription = ?,
+                @i_epicParentLink = ?,
+                @i_epicOwner = ?,
+                @i_epicStartDate = ?,
+                @i_epicDueDate = ?,
+                @i_epicPriority = ?,
+                @i_epicCreatorId = ?,
+                @i_epicStatus = ?,
+                @w_Accion = 'I'
+            """,
+            (
                 epic.epicName,
                 epic.epicSummary,
                 epic.epicDescription,
@@ -37,55 +38,35 @@ class EpicRepository:
                 epic.epicStartDate,
                 epic.epicDueDate,
                 epic.epicPriority,
-                epic.epicCreatorId,
-                epic.epicStatus,
-                o_Numero,
-                o_MensajeTecnico,
-                o_MensajeUsuario
-            ))
+                creator_id if creator_id is not None else epic.epicCreatorId,
+                epic.epicStatus
+            )
+        )
 
-            result = cursor.fetchone()
-            conn.commit()
-            
-            return {
-                "status_code": result[0] if result else 500,
-                "message": result[2] if result else "Error al registrar el epic"
-            }
-        except Exception as e:
-            conn.rollback()
-            raise e
-        finally:
-            cursor.close()
-            conn.close()
+    def update_epic(
+        self,
+        epic: EpicUpdate,
+        modificator_id: int = None
+    ) -> OperationResult:
 
-    def update_epic(self, epic: EpicUpdate):
-        conn = get_connection()
-        cursor = conn.cursor()
-
-        o_Numero = 0
-        o_MensajeTecnico = ""
-        o_MensajeUsuario = ""
-
-        try:
-            cursor.execute("""
-                EXEC [SQM_GENERAL].[USP_Epics]
-                    @i_epicId = ?,
-                    @i_epicName = ?,
-                    @i_epicSummary = ?,
-                    @i_epicDescription = ?,
-                    @i_epicParentLink = ?,
-                    @i_epicOwner = ?,
-                    @i_epicStartDate = ?,
-                    @i_epicDueDate = ?,
-                    @i_epicPriority = ?,
-                    @i_epicModificationDate = ?,
-                    @i_epicModificatorId = ?,
-                    @i_epicStatus = ?,
-                    @w_Accion = 'U',
-                    @o_Numero = ? OUTPUT,
-                    @o_MensajeTecnico = ? OUTPUT,
-                    @o_MensajeUsuario = ? OUTPUT
-            """, (
+        return self.execute_operation(
+            f"""
+            EXEC {self.SP_NAME}
+                @i_epicId = ?,
+                @i_epicName = ?,
+                @i_epicSummary = ?,
+                @i_epicDescription = ?,
+                @i_epicParentLink = ?,
+                @i_epicOwner = ?,
+                @i_epicStartDate = ?,
+                @i_epicDueDate = ?,
+                @i_epicPriority = ?,
+                @i_epicModificationDate = ?,
+                @i_epicModificatorId = ?,
+                @i_epicStatus = ?,
+                @w_Accion = 'U'
+            """,
+            (
                 epic.epicId,
                 epic.epicName,
                 epic.epicSummary,
@@ -96,67 +77,26 @@ class EpicRepository:
                 epic.epicDueDate,
                 epic.epicPriority,
                 epic.epicModificationDate,
-                epic.epicModificatorId,
-                epic.epicStatus,
-                o_Numero,
-                o_MensajeTecnico,
-                o_MensajeUsuario
-            ))
+                modificator_id if modificator_id is not None else epic.epicModificatorId,
+                epic.epicStatus
+            )
+        )
 
-            result = cursor.fetchone()
-            conn.commit()
-            
-            return {
-                "status_code": result[0] if result else 500,
-                "message": result[2] if result else "Error al actualizar el epic"
-            }
-        except Exception as e:
-            conn.rollback()
-            raise e
-        finally:
-            cursor.close()
-            conn.close()
+    def list_epics(
+        self,
+        page_number: int = 1,
+        rows_per_page: int = 50
+    ) -> QueryResult:
 
-    def list_epics(self, page_number: int = 1, rows_per_page: int = 50):
-        conn = get_connection()
-        cursor = conn.cursor()
-
-        o_Numero = 0
-        o_MensajeTecnico = ""
-        o_MensajeUsuario = ""
-
-        try:
-            cursor.execute("""
-                EXEC [SQM_GENERAL].[USP_Epics]
-                    @i_PageNumber = ?,
-                    @i_RowsPerPage = ?,
-                    @w_Accion = 'S',
-                    @o_Numero = ? OUTPUT,
-                    @o_MensajeTecnico = ? OUTPUT,
-                    @o_MensajeUsuario = ? OUTPUT
-            """, (
-                page_number, 
-                rows_per_page, 
-                o_Numero, 
-                o_MensajeTecnico, 
-                o_MensajeUsuario
-            ))
-
-            # Obtener los nombres de las columnas devueltas por el SELECT
-            columns = [col[0] for col in cursor.description] if cursor.description else []
-            data = [dict(zip(columns, row)) for row in cursor.fetchall()] if columns else []
-
-            # Limpiar result sets adicionales si los hay (útil para que pyodbc no se quede colgado)
-            while cursor.nextset():
-                pass
-
-            return {
-                "status_code": 200 if len(data) > 0 else 204, 
-                "message": "Epics listados correctamente" if len(data) > 0 else "No hay más registros para listar", 
-                "data": data
-            }
-        except Exception as e:
-            raise e
-        finally:
-            cursor.close()
-            conn.close()
+        return self.execute_query(
+            f"""
+            EXEC {self.SP_NAME}
+                @i_PageNumber = ?,
+                @i_RowsPerPage = ?,
+                @w_Accion = 'S'
+            """,
+            (
+                page_number,
+                rows_per_page
+            )
+        )
