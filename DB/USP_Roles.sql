@@ -1,3 +1,6 @@
+USE [DB_SCRUM_PLANNING]
+GO
+
 CREATE OR ALTER PROC [SQM_SECURITY].[USP_Roles]
 (
     @i_rolId INT = NULL,
@@ -16,55 +19,49 @@ CREATE OR ALTER PROC [SQM_SECURITY].[USP_Roles]
 )
 AS
 BEGIN
+    SET NOCOUNT ON;
 
     DECLARE @w_totalRows INT;
 
     IF @i_rolCreationDate IS NULL
         SET @i_rolCreationDate = GETDATE();
 
-    
     IF @i_rolModificationDate IS NULL
         SET @i_rolModificationDate = GETDATE();
 
-
-
-    --INSERTAR ROL--
+    -- INSERTAR ROL --
     IF @w_Accion = 'I'
     BEGIN
-
-        -- Validar que el nombre del rol sea obligatorio
         IF ISNULL(@i_rolName,'') = ''
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL NOMBRE DEL ROL ES OBLIGATORIO';
         END
-
-        -- Validar que exista un usuario creador
         ELSE IF ISNULL(@i_rolCreatorId,0) = 0
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL ID DEL CREADOR ES OBLIGATORIO';
         END
-
-        -- Evitar registrar roles duplicados
-        ELSE IF EXISTS
-        (
-            SELECT 1
-            FROM [SQM_SECURITY].[TBL_Roles] (NOLOCK)
+        ELSE IF NOT EXISTS (
+            SELECT 1 FROM [SQM_SECURITY].[TBL_Users] (NOLOCK)
+            WHERE userId = @i_rolCreatorId AND userEnable = 1
+        )
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL USUARIO CREADOR NO EXISTE';
+        END
+        ELSE IF EXISTS (
+            SELECT 1 FROM [SQM_SECURITY].[TBL_Roles] (NOLOCK)
             WHERE rolName = @i_rolName
         )
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL ROL YA EXISTE';
         END
-
         ELSE
         BEGIN
-
             BEGIN TRANSACTION TRX_INS_ROL;
-
             BEGIN TRY
-
                 INSERT INTO [SQM_SECURITY].[TBL_Roles]
                 (
                     rolName,
@@ -79,7 +76,7 @@ BEGIN
                     @i_rolName,
                     @i_rolCreationDate,
                     @i_rolCreatorId,
-                    @i_rolModificationDate,
+                    NULL,
                     NULL,
                     1
                 );
@@ -88,56 +85,45 @@ BEGIN
 
                 SET @o_Numero = 201;
                 SET @o_MensajeUsuario = 'ROL REGISTRADO CORRECTAMENTE';
-
             END TRY
-
             BEGIN CATCH
-
                 ROLLBACK TRANSACTION TRX_INS_ROL;
-
                 SET @o_Numero = 500;
                 SET @o_MensajeUsuario = 'ERROR AL REGISTRAR EL ROL';
-
-                SET @o_MensajeTecnico = CONCAT_WS
-                (
-                    ' - ',
-                    'ERROR AL REGISTRAR EL ROL',
-                    ERROR_PROCEDURE(),
-                    ERROR_LINE(),
-                    ERROR_MESSAGE()
-                );
-
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL REGISTRAR EL ROL', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
             END CATCH
-
         END
-
     END
 
-
-
-    --ACTUALIZAR ROL--
+    -- ACTUALIZAR ROL --
     ELSE IF @w_Accion = 'U'
     BEGIN
         IF ISNULL(@i_rolId, 0) = 0
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL ID DEL ROL ES OBLIGATORIO';
-        END;
+        END
         ELSE IF ISNULL(@i_rolModificatorId, 0) = 0
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL ID DEL MODIFICADOR ES OBLIGATORIO';
-        END;
-        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_SECURITY].[TBL_Roles] (NOLOCK) WHERE rolId = @i_rolId)
+        END
+        ELSE IF NOT EXISTS (
+            SELECT 1 FROM [SQM_SECURITY].[TBL_Roles] (NOLOCK)
+            WHERE rolId = @i_rolId
+        )
         BEGIN
             SET @o_Numero = 404;
             SET @o_MensajeUsuario = 'EL ROL NO EXISTE';
-        END;
-        ELSE IF @i_rolName IS NOT NULL AND EXISTS (SELECT 1 FROM [SQM_SECURITY].[TBL_Roles] (NOLOCK) WHERE LOWER(rolName) = LOWER(@i_rolName) AND rolId <> @i_rolId)
+        END
+        ELSE IF @i_rolName IS NOT NULL AND EXISTS (
+            SELECT 1 FROM [SQM_SECURITY].[TBL_Roles] (NOLOCK)
+            WHERE LOWER(rolName) = LOWER(@i_rolName) AND rolId <> @i_rolId
+        )
         BEGIN
             SET @o_Numero = 409;
             SET @o_MensajeUsuario = 'YA EXISTE OTRO ROL REGISTRADO CON ESE NOMBRE';
-        END;
+        END
         ELSE
         BEGIN
             BEGIN TRANSACTION TRX_UPD_ROL;
@@ -157,37 +143,28 @@ BEGIN
             BEGIN CATCH
                 ROLLBACK TRANSACTION TRX_UPD_ROL;
                 SET @o_Numero = 500;
-                SET @o_MensajeUsuario = 'ERROR AL ACTUALIZAR ROL';
-                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL ACTUALIZAR ROL', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
+                SET @o_MensajeUsuario = 'ERROR AL ACTUALIZAR EL ROL';
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL ACTUALIZAR EL ROL', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
             END CATCH
         END
     END
 
-
-
-
-    --LISTAR ROLES--
+    -- LISTAR ROLES --
     ELSE IF @w_Accion = 'S'
     BEGIN
-
-        -- Validar información de paginación
         IF ISNULL(@i_PageNumber,0) <= 0
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL NUMERO DE PAGINA ES OBLIGATORIO';
         END
-
         ELSE IF ISNULL(@i_RowsPerPage,0) <= 0
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'LA CANTIDAD DE FILAS ES OBLIGATORIA';
         END
-
         ELSE
         BEGIN
-
             BEGIN TRY
-
                 SELECT
                     rolId,
                     rolName,
@@ -213,40 +190,28 @@ BEGIN
                     SET @o_Numero = 204;
                     SET @o_MensajeUsuario = 'NO HAY MAS REGISTROS PARA LISTAR';
                 END
-
             END TRY
-
             BEGIN CATCH
-
                 SET @o_Numero = 500;
                 SET @o_MensajeUsuario = 'ERROR AL LISTAR LOS ROLES';
-
-                SET @o_MensajeTecnico = CONCAT_WS
-                (
-                    ' - ',
-                    'ERROR AL LISTAR LOS ROLES',
-                    ERROR_PROCEDURE(),
-                    ERROR_LINE(),
-                    ERROR_MESSAGE()
-                );
-
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL LISTAR LOS ROLES', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
             END CATCH
-
         END
-
     END
 
-
-
-    --ACCIÓN NO CONFIGURADA--
+    -- ACCION INVALIDA --
     ELSE
     BEGIN
-
         SET @o_Numero = 405;
         SET @o_MensajeUsuario = 'METODO NO HABILITADO';
-        SET @o_MensajeTecnico = 'EL PROCEDIMIENTO NO TIENE HABILITADA ESA OPCION';
-
+        SET @o_MensajeTecnico = 'EL PROCEDIMIENTO ALMACENADO NO TIENE HABILITADA ESA OPCION';
     END
+
+    -- SELECT FINAL OBLIGATORIO PARA BASEREPOSITORY --
+    SELECT
+        @o_Numero AS status_code,
+        @o_MensajeUsuario AS message_user,
+        @o_MensajeTecnico AS message_tech;
 
 END;
 GO

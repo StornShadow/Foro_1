@@ -1,3 +1,6 @@
+USE [DB_SCRUM_PLANNING]
+GO
+
 CREATE OR ALTER PROC [SQM_CATALOGS].[USP_ActivityTypes]
 (
     @i_activityTypeId INT = NULL,
@@ -16,69 +19,43 @@ CREATE OR ALTER PROC [SQM_CATALOGS].[USP_ActivityTypes]
 )
 AS
 BEGIN
+    SET NOCOUNT ON;
 
     DECLARE @w_totalRows INT;
 
     IF @i_activityTypeCreationDate IS NULL
         SET @i_activityTypeCreationDate = GETDATE();
-
     
     IF @i_activityTypeModificationDate IS NULL
         SET @i_activityTypeModificationDate = GETDATE();
 
-
-
-
-    --INSERTAR TIPO DE ACTIVIDAD--
+    -- INSERTAR TIPO DE ACTIVIDAD --
     IF @w_Accion = 'I'
     BEGIN
-
-        -- Validar nombre obligatorio
         IF ISNULL(@i_activityTypeName,'') = ''
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL NOMBRE DEL TIPO DE ACTIVIDAD ES OBLIGATORIO';
         END
-
-        -- Validar usuario creador obligatorio
         ELSE IF ISNULL(@i_activityTypeCreatorId,0) = 0
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL ID DEL CREADOR ES OBLIGATORIO';
         END
-
-        -- Verificar que el usuario creador exista y esté habilitado
-        ELSE IF NOT EXISTS
-        (
-            SELECT 1
-            FROM [SQM_SECURITY].[TBL_Users] (NOLOCK)
-            WHERE userId = @i_activityTypeCreatorId
-                AND userEnable = 1
-        )
+        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_SECURITY].[TBL_Users] (NOLOCK) WHERE userId = @i_activityTypeCreatorId AND userEnable = 1)
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL USUARIO CREADOR NO EXISTE';
         END
-
-        -- Evitar registros duplicados
-        ELSE IF EXISTS
-        (
-            SELECT 1
-            FROM [SQM_CATALOGS].[TBL_ActivityTypes] (NOLOCK)
-            WHERE activityTypeName = @i_activityTypeName
-        )
+        ELSE IF EXISTS (SELECT 1 FROM [SQM_CATALOGS].[TBL_ActivityTypes] (NOLOCK) WHERE activityTypeName = @i_activityTypeName)
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL TIPO DE ACTIVIDAD YA EXISTE';
         END
-
         ELSE
         BEGIN
-
             BEGIN TRANSACTION TRX_INS_ACTIVITY_TYPE;
-
             BEGIN TRY
-
                 INSERT INTO [SQM_CATALOGS].[TBL_ActivityTypes]
                 (
                     activityTypeName,
@@ -102,129 +79,83 @@ BEGIN
 
                 SET @o_Numero = 201;
                 SET @o_MensajeUsuario = 'TIPO DE ACTIVIDAD REGISTRADO CORRECTAMENTE';
-
             END TRY
-
             BEGIN CATCH
-
                 ROLLBACK TRANSACTION TRX_INS_ACTIVITY_TYPE;
-
                 SET @o_Numero = 500;
                 SET @o_MensajeUsuario = 'ERROR AL REGISTRAR EL TIPO DE ACTIVIDAD';
-
-                SET @o_MensajeTecnico = CONCAT_WS
-                (
-                    ' - ',
-                    'ERROR AL REGISTRAR EL TIPO DE ACTIVIDAD',
-                    ERROR_PROCEDURE(),
-                    ERROR_LINE(),
-                    ERROR_MESSAGE()
-                );
-
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL REGISTRAR EL TIPO DE ACTIVIDAD', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
             END CATCH
-
         END
-
     END
 
-
-
-    --ACTUALIZAR TIPO DE ACTIVIDAD--
-  ELSE IF @w_Accion = 'U'
-BEGIN
-    IF ISNULL(@i_activityTypeId, 0) = 0
+    -- ACTUALIZAR TIPO DE ACTIVIDAD --
+    ELSE IF @w_Accion = 'U'
     BEGIN
-        SET @o_Numero = 400;
-        SET @o_MensajeUsuario = 'EL ID DEL TIPO DE ACTIVIDAD ES OBLIGATORIO';
-    END;
-    ELSE IF ISNULL(@i_activityTypeModificatorId, 0) = 0
-    BEGIN
-        SET @o_Numero = 400;
-        SET @o_MensajeUsuario = 'EL ID DEL MODIFICADOR ES OBLIGATORIO';
-    END;
-    ELSE IF NOT EXISTS (
-        SELECT 1
-        FROM [SQM_CATALOGS].[TBL_ActivityTypes] (NOLOCK)
-        WHERE activityTypeId = @i_activityTypeId
-    )
-    BEGIN
-        SET @o_Numero = 404;
-        SET @o_MensajeUsuario = 'EL TIPO DE ACTIVIDAD NO EXISTE';
-    END;
-    ELSE IF @i_activityTypeName IS NOT NULL
-        AND EXISTS (
-            SELECT 1
-            FROM [SQM_CATALOGS].[TBL_ActivityTypes] (NOLOCK)
-            WHERE LOWER(activityTypeName) = LOWER(@i_activityTypeName)
-              AND activityTypeId <> @i_activityTypeId
+        IF ISNULL(@i_activityTypeId, 0) = 0
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL ID DEL TIPO DE ACTIVIDAD ES OBLIGATORIO';
+        END;
+        ELSE IF ISNULL(@i_activityTypeModificatorId, 0) = 0
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL ID DEL MODIFICADOR ES OBLIGATORIO';
+        END;
+        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_CATALOGS].[TBL_ActivityTypes] (NOLOCK) WHERE activityTypeId = @i_activityTypeId)
+        BEGIN
+            SET @o_Numero = 404;
+            SET @o_MensajeUsuario = 'EL TIPO DE ACTIVIDAD NO EXISTE';
+        END;
+        ELSE IF @i_activityTypeName IS NOT NULL AND EXISTS (
+            SELECT 1 FROM [SQM_CATALOGS].[TBL_ActivityTypes] (NOLOCK) 
+            WHERE LOWER(activityTypeName) = LOWER(@i_activityTypeName) AND activityTypeId <> @i_activityTypeId
         )
-    BEGIN
-        SET @o_Numero = 409;
-        SET @o_MensajeUsuario = 'YA EXISTE OTRO TIPO DE ACTIVIDAD REGISTRADO CON ESE NOMBRE';
-    END;
-    ELSE
-    BEGIN
-        BEGIN TRANSACTION TRX_UPD_ACTIVITY_TYPE;
+        BEGIN
+            SET @o_Numero = 409;
+            SET @o_MensajeUsuario = 'YA EXISTE OTRO TIPO DE ACTIVIDAD REGISTRADO CON ESE NOMBRE';
+        END;
+        ELSE
+        BEGIN
+            BEGIN TRANSACTION TRX_UPD_ACTIVITY_TYPE;
+            BEGIN TRY
+                UPDATE [SQM_CATALOGS].[TBL_ActivityTypes]
+                SET activityTypeName = COALESCE(@i_activityTypeName, activityTypeName),
+                    activityTypeModificationDate = @i_activityTypeModificationDate,
+                    activityTypeModificatorId = @i_activityTypeModificatorId,
+                    activityTypeEnable = COALESCE(@i_activityTypeEnable, activityTypeEnable)
+                WHERE activityTypeId = @i_activityTypeId;
 
-        BEGIN TRY
+                COMMIT TRANSACTION TRX_UPD_ACTIVITY_TYPE;
 
-            UPDATE [SQM_CATALOGS].[TBL_ActivityTypes]
-            SET activityTypeName = COALESCE(@i_activityTypeName, activityTypeName),
-                activityTypeModificationDate = @i_activityTypeModificationDate,
-                activityTypeModificatorId = @i_activityTypeModificatorId,
-                activityTypeEnable = COALESCE(@i_activityTypeEnable, activityTypeEnable)
-            WHERE activityTypeId = @i_activityTypeId;
+                SET @o_Numero = 200;
+                SET @o_MensajeUsuario = 'TIPO DE ACTIVIDAD ACTUALIZADO CORRECTAMENTE';
+            END TRY
+            BEGIN CATCH
+                ROLLBACK TRANSACTION TRX_UPD_ACTIVITY_TYPE;
+                SET @o_Numero = 500;
+                SET @o_MensajeUsuario = 'ERROR AL ACTUALIZAR EL TIPO DE ACTIVIDAD';
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL ACTUALIZAR EL TIPO DE ACTIVIDAD', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
+            END CATCH
+        END
+    END     
 
-            COMMIT TRANSACTION TRX_UPD_ACTIVITY_TYPE;
-
-            SET @o_Numero = 200;
-            SET @o_MensajeUsuario = 'TIPO DE ACTIVIDAD ACTUALIZADO CORRECTAMENTE';
-
-        END TRY
-        BEGIN CATCH
-
-            ROLLBACK TRANSACTION TRX_UPD_ACTIVITY_TYPE;
-
-            SET @o_Numero = 500;
-            SET @o_MensajeUsuario = 'ERROR AL ACTUALIZAR EL TIPO DE ACTIVIDAD';
-            SET @o_MensajeTecnico = CONCAT_WS(
-                ' - ',
-                'ERROR AL ACTUALIZAR EL TIPO DE ACTIVIDAD',
-                ERROR_PROCEDURE(),
-                ERROR_LINE(),
-                ERROR_MESSAGE()
-            );
-
-        END CATCH
-    END
-END     
-
-
-
-
-
-    --LISTAR TIPOS DE ACTIVIDAD--
+    -- LISTAR TIPOS DE ACTIVIDAD --
     ELSE IF @w_Accion = 'S'
     BEGIN
-
-        -- Validar parámetros de paginación
         IF ISNULL(@i_PageNumber,0) <= 0
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL NUMERO DE PAGINA ES OBLIGATORIO';
         END
-
         ELSE IF ISNULL(@i_RowsPerPage,0) <= 0
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'LA CANTIDAD DE FILAS ES OBLIGATORIA';
         END
-
         ELSE
         BEGIN
-
             BEGIN TRY
-
                 SELECT
                     activityTypeId,
                     activityTypeName,
@@ -250,40 +181,28 @@ END
                     SET @o_Numero = 204;
                     SET @o_MensajeUsuario = 'NO HAY MAS REGISTROS PARA LISTAR';
                 END
-
             END TRY
-
             BEGIN CATCH
-
                 SET @o_Numero = 500;
                 SET @o_MensajeUsuario = 'ERROR AL LISTAR LOS TIPOS DE ACTIVIDAD';
-
-                SET @o_MensajeTecnico = CONCAT_WS
-                (
-                    ' - ',
-                    'ERROR AL LISTAR LOS TIPOS DE ACTIVIDAD',
-                    ERROR_PROCEDURE(),
-                    ERROR_LINE(),
-                    ERROR_MESSAGE()
-                );
-
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL LISTAR LOS TIPOS DE ACTIVIDAD', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
             END CATCH
-
         END
-
     END
 
-
-
-    --ACCION NO CONFIGURADA--
+    -- ACCION INVALIDA --
     ELSE
     BEGIN
-
         SET @o_Numero = 405;
         SET @o_MensajeUsuario = 'METODO NO HABILITADO';
         SET @o_MensajeTecnico = 'EL PROCEDIMIENTO ALMACENADO NO TIENE HABILITADA ESA OPCION';
-
     END
+
+    -- SELECT FINAL OBLIGATORIO PARA BASEREPOSITORY --
+    SELECT
+        @o_Numero AS status_code,
+        @o_MensajeUsuario AS message_user,
+        @o_MensajeTecnico AS message_tech;
 
 END;
 GO

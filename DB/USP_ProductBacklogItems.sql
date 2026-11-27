@@ -1,3 +1,6 @@
+USE [DB_SCRUM_PLANNING]
+GO
+
 CREATE OR ALTER PROC [SQM_GENERAL].[USP_ProductBacklogItems]
 (
     @i_PBIId INT = NULL,
@@ -24,6 +27,7 @@ CREATE OR ALTER PROC [SQM_GENERAL].[USP_ProductBacklogItems]
 )
 AS
 BEGIN
+    SET NOCOUNT ON;
 
     DECLARE @w_totalRows INT;
 
@@ -33,346 +37,121 @@ BEGIN
     IF @i_PBIModificationDate IS NULL
         SET @i_PBIModificationDate = GETDATE();
 
-    --INSERTAR PRODUCT BACKLOG ITEM--
+    -- INSERTAR PBI --
     IF @w_Accion = 'I'
     BEGIN
-
-        -- Validar resumen obligatorio
-        IF ISNULL(@i_PBISummary,'') = ''
+        IF ISNULL(@i_PBISummary, '') = ''
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL RESUMEN DEL PBI ES OBLIGATORIO';
         END
-
-        -- Validar descripción obligatoria
-        ELSE IF ISNULL(@i_PBIDescription,'') = ''
+        ELSE IF ISNULL(@i_PBIDescription, '') = ''
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'LA DESCRIPCION DEL PBI ES OBLIGATORIA';
         END
-
-        -- Validar criterios de aceptación
-        ELSE IF ISNULL(@i_PBIsAcceptanceCriteria,'') = ''
+        ELSE IF ISNULL(@i_PBIsAcceptanceCriteria, '') = ''
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'LOS CRITERIOS DE ACEPTACION SON OBLIGATORIOS';
         END
-
-        -- Validar Owner
-        ELSE IF ISNULL(@i_PBIOwner,0) = 0
+        ELSE IF ISNULL(@i_PBIOwner, 0) = 0
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL OWNER ES OBLIGATORIO';
+            SET @o_MensajeUsuario = 'EL PROPIETARIO DEL PBI ES OBLIGATORIO';
         END
-
-        -- Validar Feature Padre
-        ELSE IF ISNULL(@i_PBIParentLink,0) = 0
+        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_SECURITY].[TBL_Users] (NOLOCK) WHERE userId = @i_PBIOwner AND userEnable = 1)
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL FEATURE PADRE ES OBLIGATORIO';
+            SET @o_MensajeUsuario = 'EL USUARIO PROPIETARIO NO EXISTE O NO ESTA HABILITADO';
         END
-
-        -- Validar Creator
-        ELSE IF ISNULL(@i_PBICreatorId,0) = 0
+        ELSE IF ISNULL(@i_PBIParentLink, 0) = 0
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL CREADOR ES OBLIGATORIO';
+            SET @o_MensajeUsuario = 'EL ENLACE PADRE (FEATURE) ES OBLIGATORIO';
         END
-
-        -- Validar Status
-        ELSE IF ISNULL(@i_PBIStatus,0) = 0
-        BEGIN
-            SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL STATUS ES OBLIGATORIO';
-        END
-
-        -- Validar Story Points
-        ELSE IF @i_PBIStoryPoint IS NOT NULL
-            AND @i_PBIStoryPoint < 0
-        BEGIN
-            SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'LOS STORY POINTS NO PUEDEN SER NEGATIVOS';
-        END
-
-        -- Validar fechas
-        ELSE IF @i_PBIStartDate IS NOT NULL
-            AND @i_PBIDueDate IS NOT NULL
-            AND @i_PBIStartDate > @i_PBIDueDate
-        BEGIN
-            SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'LA FECHA INICIO NO PUEDE SER MAYOR A LA FECHA FIN';
-        END
-
-        -- Validar Feature Padre
-        ELSE IF NOT EXISTS
-        (
-            SELECT 1
-            FROM [SQM_GENERAL].[TBL_Features] (NOLOCK)
-            WHERE featureId = @i_PBIParentLink
-        )
+        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_GENERAL].[TBL_Features] (NOLOCK) WHERE featureId = @i_PBIParentLink)
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL FEATURE PADRE NO EXISTE';
         END
-
-        -- Validar Owner
-        ELSE IF NOT EXISTS
-        (
-            SELECT 1
-            FROM [SQM_SECURITY].[TBL_Users] (NOLOCK)
-            WHERE userId = @i_PBIOwner
-                AND userEnable = 1
-        )
+        ELSE IF ISNULL(@i_PBICreatorId, 0) = 0
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL OWNER NO EXISTE';
+            SET @o_MensajeUsuario = 'EL ID DEL CREADOR ES OBLIGATORIO';
         END
-
-        -- Validar Creator
-        ELSE IF NOT EXISTS
-        (
-            SELECT 1
-            FROM [SQM_SECURITY].[TBL_Users] (NOLOCK)
-            WHERE userId = @i_PBICreatorId
-                AND userEnable = 1
-        )
+        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_SECURITY].[TBL_Users] (NOLOCK) WHERE userId = @i_PBICreatorId AND userEnable = 1)
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL USUARIO CREADOR NO EXISTE';
+            SET @o_MensajeUsuario = 'EL USUARIO CREADOR NO EXISTE O NO ESTA HABILITADO';
         END
-
-        -- Validar Prioridad
-        ELSE IF @i_PBIPriority IS NOT NULL
-            AND NOT EXISTS
-            (
-                SELECT 1
-                FROM [SQM_CATALOGS].[TBL_Priorities] (NOLOCK)
-                WHERE priorityId = @i_PBIPriority
-                    AND priorityEnable = 1
-            )
+        ELSE IF ISNULL(@i_PBIStatus, 0) = 0
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'LA PRIORIDAD NO EXISTE';
+            SET @o_MensajeUsuario = 'EL ESTADO DEL PBI ES OBLIGATORIO';
         END
-
-        -- Validar Status
-        ELSE IF NOT EXISTS
-        (
-            SELECT 1
-            FROM [SQM_CATALOGS].[TBL_Status] (NOLOCK)
-            WHERE statusId = @i_PBIStatus
-                AND statusEnable = 1
-        )
+        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_CATALOGS].[TBL_Status] (NOLOCK) WHERE statusId = @i_PBIStatus AND statusEnable = 1)
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL STATUS NO EXISTE';
+            SET @o_MensajeUsuario = 'EL ESTADO NO EXISTE O NO ESTA HABILITADO';
         END
-
         ELSE
         BEGIN
-
             BEGIN TRANSACTION TRX_INS_PBI;
-
             BEGIN TRY
-
                 INSERT INTO [SQM_GENERAL].[TBL_ProductBacklogItems]
                 (
-                    PBISummary,
-                    PBIDescription,
-                    PBIsAcceptanceCriteria,
-                    PBIOwner,
-                    PBIParentLink,
-                    PBIStoryPoint,
-                    PBIStartDate,
-                    PBIDueDate,
-                    PBIPriority,
-                    PBICreationDate,
-                    PBICreatorId,
-                    PBIStatus
+                    PBISummary, PBIDescription, PBIsAcceptanceCriteria, PBIOwner,
+                    PBIParentLink, PBIStoryPoint, PBIStartDate, PBIDueDate,
+                    PBIPriority, PBICreationDate, PBICreatorId, PBIModificationDate,
+                    PBIModificatorId, PBIStatus
                 )
                 VALUES
                 (
-                    @i_PBISummary,
-                    @i_PBIDescription,
-                    @i_PBIsAcceptanceCriteria,
-                    @i_PBIOwner,
-                    @i_PBIParentLink,
-                    @i_PBIStoryPoint,
-                    @i_PBIStartDate,
-                    @i_PBIDueDate,
-                    @i_PBIPriority,
-                    @i_PBICreationDate,
-                    @i_PBICreatorId,
-                    @i_PBIStatus
+                    @i_PBISummary, @i_PBIDescription, @i_PBIsAcceptanceCriteria, @i_PBIOwner,
+                    @i_PBIParentLink, @i_PBIStoryPoint, @i_PBIStartDate, @i_PBIDueDate,
+                    @i_PBIPriority, @i_PBICreationDate, @i_PBICreatorId, NULL,
+                    NULL, @i_PBIStatus
                 );
 
                 COMMIT TRANSACTION TRX_INS_PBI;
 
                 SET @o_Numero = 201;
                 SET @o_MensajeUsuario = 'PBI REGISTRADO CORRECTAMENTE';
-
             END TRY
-
             BEGIN CATCH
-
                 ROLLBACK TRANSACTION TRX_INS_PBI;
-
                 SET @o_Numero = 500;
                 SET @o_MensajeUsuario = 'ERROR AL REGISTRAR EL PBI';
-
-                SET @o_MensajeTecnico = CONCAT_WS(
-                    ' - ',
-                    'ERROR AL REGISTRAR EL PBI',
-                    ERROR_PROCEDURE(),
-                    ERROR_LINE(),
-                    ERROR_MESSAGE()
-                );
-
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL REGISTRAR EL PBI', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
             END CATCH
-
         END
-
     END
-    
-    --ACTUALIZAR PRODUCT BACKLOG ITEM--
+
+    -- ACTUALIZAR PBI --
     ELSE IF @w_Accion = 'U'
     BEGIN
-
-        -- Validar ID obligatorio
-        IF ISNULL(@i_PBIId,0) = 0
+        IF ISNULL(@i_PBIId, 0) = 0
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL ID DEL PBI ES OBLIGATORIO';
         END
-
-        -- Validar modificador obligatorio
-        ELSE IF ISNULL(@i_PBIModificatorId,0) = 0
+        ELSE IF ISNULL(@i_PBIModificatorId, 0) = 0
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL MODIFICADOR ES OBLIGATORIO';
+            SET @o_MensajeUsuario = 'EL ID DEL MODIFICADOR ES OBLIGATORIO';
         END
-
-        -- Validar existencia del PBI
-        ELSE IF NOT EXISTS
-        (
-            SELECT 1
-            FROM [SQM_GENERAL].[TBL_ProductBacklogItems] (NOLOCK)
-            WHERE PBIId = @i_PBIId
-        )
+        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_GENERAL].[TBL_ProductBacklogItems] (NOLOCK) WHERE PBIId = @i_PBIId)
         BEGIN
             SET @o_Numero = 404;
             SET @o_MensajeUsuario = 'EL PBI NO EXISTE';
         END
-
-        -- Validar usuario modificador
-        ELSE IF NOT EXISTS
-        (
-            SELECT 1
-            FROM [SQM_SECURITY].[TBL_Users] (NOLOCK)
-            WHERE userId = @i_PBIModificatorId
-              AND userEnable = 1
-        )
-        BEGIN
-            SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL USUARIO MODIFICADOR NO EXISTE';
-        END
-
-        -- Validar Feature Padre
-        ELSE IF @i_PBIParentLink IS NOT NULL
-            AND NOT EXISTS
-            (
-                SELECT 1
-                FROM [SQM_GENERAL].[TBL_Features] (NOLOCK)
-                WHERE featureId = @i_PBIParentLink
-            )
-        BEGIN
-            SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL FEATURE PADRE NO EXISTE';
-        END
-
-        -- Validar Owner
-        ELSE IF @i_PBIOwner IS NOT NULL
-            AND NOT EXISTS
-            (
-                SELECT 1
-                FROM [SQM_SECURITY].[TBL_Users] (NOLOCK)
-                WHERE userId = @i_PBIOwner
-                  AND userEnable = 1
-            )
-        BEGIN
-            SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL OWNER NO EXISTE';
-        END
-
-        -- Validar Prioridad
-        ELSE IF @i_PBIPriority IS NOT NULL
-            AND NOT EXISTS
-            (
-                SELECT 1
-                FROM [SQM_CATALOGS].[TBL_Priorities] (NOLOCK)
-                WHERE priorityId = @i_PBIPriority
-                  AND priorityEnable = 1
-            )
-        BEGIN
-            SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'LA PRIORIDAD NO EXISTE';
-        END
-
-        -- Validar Status
-        ELSE IF @i_PBIStatus IS NOT NULL
-            AND NOT EXISTS
-            (
-                SELECT 1
-                FROM [SQM_CATALOGS].[TBL_Status] (NOLOCK)
-                WHERE statusId = @i_PBIStatus
-                  AND statusEnable = 1
-            )
-        BEGIN
-            SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL STATUS NO EXISTE';
-        END
-
-        -- Validar duplicidad
-        ELSE IF @i_PBISummary IS NOT NULL
-            AND EXISTS
-            (
-                SELECT 1
-                FROM [SQM_GENERAL].[TBL_ProductBacklogItems] (NOLOCK)
-                WHERE LOWER(PBISummary) = LOWER(@i_PBISummary)
-                  AND PBIId <> @i_PBIId
-            )
-        BEGIN
-            SET @o_Numero = 409;
-            SET @o_MensajeUsuario = 'YA EXISTE OTRO PBI REGISTRADO CON ESE NOMBRE';
-        END
-
-        -- Validar Story Points
-        ELSE IF @i_PBIStoryPoint IS NOT NULL
-            AND @i_PBIStoryPoint < 0
-        BEGIN
-            SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'LOS STORY POINTS NO PUEDEN SER NEGATIVOS';
-        END
-
-        -- Validar fechas
-        ELSE IF @i_PBIStartDate IS NOT NULL
-            AND @i_PBIDueDate IS NOT NULL
-            AND @i_PBIStartDate > @i_PBIDueDate
-        BEGIN
-            SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'LA FECHA INICIO NO PUEDE SER MAYOR A LA FECHA FIN';
-        END
-
         ELSE
         BEGIN
-
             BEGIN TRANSACTION TRX_UPD_PBI;
-
             BEGIN TRY
-
                 UPDATE [SQM_GENERAL].[TBL_ProductBacklogItems]
-                SET
-                    PBISummary = COALESCE(@i_PBISummary, PBISummary),
+                SET PBISummary = COALESCE(@i_PBISummary, PBISummary),
                     PBIDescription = COALESCE(@i_PBIDescription, PBIDescription),
                     PBIsAcceptanceCriteria = COALESCE(@i_PBIsAcceptanceCriteria, PBIsAcceptanceCriteria),
                     PBIOwner = COALESCE(@i_PBIOwner, PBIOwner),
@@ -390,39 +169,76 @@ BEGIN
 
                 SET @o_Numero = 200;
                 SET @o_MensajeUsuario = 'PBI ACTUALIZADO CORRECTAMENTE';
-
             END TRY
             BEGIN CATCH
-
                 ROLLBACK TRANSACTION TRX_UPD_PBI;
-
                 SET @o_Numero = 500;
                 SET @o_MensajeUsuario = 'ERROR AL ACTUALIZAR EL PBI';
-
-                SET @o_MensajeTecnico = CONCAT_WS
-                (
-                    ' - ',
-                    'ERROR AL ACTUALIZAR EL PBI',
-                    ERROR_PROCEDURE(),
-                    ERROR_LINE(),
-                    ERROR_MESSAGE()
-                );
-
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL ACTUALIZAR EL PBI', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
             END CATCH
-
         END
-
     END
 
-    --ACCION INVALIDA--
+    -- LISTAR PBIS (Acción S agregada) --
+    ELSE IF @w_Accion = 'S'
+    BEGIN
+        IF ISNULL(@i_PageNumber,0) <= 0
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL NUMERO DE PAGINA ES OBLIGATORIO';
+        END
+        ELSE IF ISNULL(@i_RowsPerPage,0) <= 0
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'LA CANTIDAD DE FILAS ES OBLIGATORIA';
+        END
+        ELSE
+        BEGIN
+            BEGIN TRY
+                SELECT
+                    PBIId, PBISummary, PBIDescription, PBIsAcceptanceCriteria,
+                    PBIOwner, PBIParentLink, PBIStoryPoint, PBIStartDate,
+                    PBIDueDate, PBIPriority, PBICreationDate, PBICreatorId,
+                    PBIModificationDate, PBIModificatorId, PBIStatus
+                FROM [SQM_GENERAL].[TBL_ProductBacklogItems] (NOLOCK)
+                ORDER BY PBIId
+                OFFSET (@i_PageNumber - 1) * @i_RowsPerPage ROWS
+                FETCH NEXT @i_RowsPerPage ROWS ONLY;
+
+                SET @w_totalRows = @@ROWCOUNT;
+
+                IF @w_totalRows > 0
+                BEGIN
+                    SET @o_Numero = 200;
+                    SET @o_MensajeUsuario = 'PRODUCT BACKLOG ITEMS LISTADOS CORRECTAMENTE';
+                END
+                ELSE
+                BEGIN
+                    SET @o_Numero = 204;
+                    SET @o_MensajeUsuario = 'NO HAY MAS REGISTROS PARA LISTAR';
+                END
+            END TRY
+            BEGIN CATCH
+                SET @o_Numero = 500;
+                SET @o_MensajeUsuario = 'ERROR AL LISTAR LOS PBIS';
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL LISTAR LOS PBIS', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
+            END CATCH
+        END
+    END
+
+    -- ACCION INVALIDA --
     ELSE
     BEGIN
-
         SET @o_Numero = 405;
         SET @o_MensajeUsuario = 'METODO NO HABILITADO';
         SET @o_MensajeTecnico = 'EL PROCEDIMIENTO ALMACENADO NO TIENE HABILITADA ESA OPCION';
-
     END
 
+    -- SELECT FINAL OBLIGATORIO PARA BASEREPOSITORY --
+    SELECT
+        @o_Numero AS status_code,
+        @o_MensajeUsuario AS message_user,
+        @o_MensajeTecnico AS message_tech;
+
 END;
-GO  
+GO

@@ -1,4 +1,8 @@
-CREATE OR ALTER PROC [SQM_CATALOGS].[USP_BusinessValues](
+USE [DB_SCRUM_PLANNING]
+GO
+
+CREATE OR ALTER PROC [SQM_CATALOGS].[USP_BusinessValues]
+(
     @i_businessValueId INT = NULL,
     @i_businessValueName VARCHAR(80) = NULL,
     @i_businessValueCreationDate DATETIME = NULL,
@@ -12,8 +16,10 @@ CREATE OR ALTER PROC [SQM_CATALOGS].[USP_BusinessValues](
     @o_Numero INT = NULL OUT,
     @o_MensajeTecnico VARCHAR(500) = NULL OUT,
     @o_MensajeUsuario VARCHAR(500) = NULL OUT
-) AS
+)
+AS
 BEGIN
+    SET NOCOUNT ON;
 
     DECLARE @w_totalRows INT;
 
@@ -23,55 +29,41 @@ BEGIN
     IF @i_businessValueModificationDate IS NULL
         SET @i_businessValueModificationDate = GETDATE();
 
-    --INSERTAR --
+    -- INSERTAR BUSINESS VALUE --
     IF @w_Accion = 'I'
     BEGIN
-
-        -- Validar nombre obligatorio
         IF ISNULL(@i_businessValueName,'') = ''
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL NOMBRE ES OBLIGATORIO';
+            SET @o_MensajeUsuario = 'EL NOMBRE DEL BUSINESS VALUE ES OBLIGATORIO';
         END
-
-        -- Validar usuario creador obligatorio
         ELSE IF ISNULL(@i_businessValueCreatorId,0) = 0
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL ID DEL CREADOR ES OBLIGATORIO';
         END
-
-        -- Validar que el usuario creador exista
         ELSE IF NOT EXISTS (
-            SELECT 1
-            FROM [SQM_SECURITY].[TBL_Users] (NOLOCK)
-            WHERE userId = @i_businessValueCreatorId
-                AND userEnable = 1
+            SELECT 1 FROM [SQM_SECURITY].[TBL_Users] (NOLOCK)
+            WHERE userId = @i_businessValueCreatorId AND userEnable = 1
         )
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL USUARIO CREADOR NO EXISTE';
         END
-
-        -- Evitar nombres duplicados
         ELSE IF EXISTS (
-            SELECT 1
-            FROM [SQM_CATALOGS].[TBL_BusinessValues] (NOLOCK)
+            SELECT 1 FROM [SQM_CATALOGS].[TBL_BusinessValues] (NOLOCK)
             WHERE businessValueName = @i_businessValueName
         )
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL BUSINESS VALUE YA EXISTE';
         END
-
         ELSE
         BEGIN
-
             BEGIN TRANSACTION TRX_INS_BUSINESS_VALUE;
-
             BEGIN TRY
-
-                INSERT INTO [SQM_CATALOGS].[TBL_BusinessValues] (
+                INSERT INTO [SQM_CATALOGS].[TBL_BusinessValues]
+                (
                     businessValueName,
                     businessValueCreationDate,
                     businessValueCreatorId,
@@ -79,7 +71,8 @@ BEGIN
                     businessValueModificatorId,
                     businessValueEnable
                 )
-                VALUES (
+                VALUES
+                (
                     @i_businessValueName,
                     @i_businessValueCreationDate,
                     @i_businessValueCreatorId,
@@ -92,59 +85,41 @@ BEGIN
 
                 SET @o_Numero = 201;
                 SET @o_MensajeUsuario = 'BUSINESS VALUE REGISTRADO CORRECTAMENTE';
-
             END TRY
-
             BEGIN CATCH
-
                 ROLLBACK TRANSACTION TRX_INS_BUSINESS_VALUE;
-
                 SET @o_Numero = 500;
-                SET @o_MensajeUsuario = 'ERROR AL REGISTRAR EL BUSINESS VALUE';
-
-                SET @o_MensajeTecnico = CONCAT_WS(
-                    ' - ',
-                    'ERROR AL REGISTRAR EL BUSINESS VALUE',
-                    ERROR_PROCEDURE(),
-                    ERROR_LINE(),
-                    ERROR_MESSAGE()
-                );
-
+                SET @o_MensajeUsuario = 'ERROR AL REGISTRAR BUSINESS VALUE';
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL REGISTRAR BUSINESS VALUE', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
             END CATCH
-
         END
-
     END
 
-    --ACTUALIZAR BUSINESS VALUE--
+    -- ACTUALIZAR BUSINESS VALUE --
     ELSE IF @w_Accion = 'U'
     BEGIN
-        IF ISNULL(@i_businessValueId, 0) = 0
+        IF ISNULL(@i_businessValueId,0) = 0
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL ID DEL BUSINESS VALUE ES OBLIGATORIO';
         END
-        ELSE IF ISNULL(@i_businessValueModificatorId, 0) = 0
+        ELSE IF ISNULL(@i_businessValueModificatorId,0) = 0
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL ID DEL MODIFICADOR ES OBLIGATORIO';
         END
         ELSE IF NOT EXISTS (
-            SELECT 1
-            FROM [SQM_CATALOGS].[TBL_BusinessValues] (NOLOCK)
+            SELECT 1 FROM [SQM_CATALOGS].[TBL_BusinessValues] (NOLOCK)
             WHERE businessValueId = @i_businessValueId
         )
         BEGIN
             SET @o_Numero = 404;
             SET @o_MensajeUsuario = 'EL BUSINESS VALUE NO EXISTE';
         END
-        ELSE IF @i_businessValueName IS NOT NULL
-            AND EXISTS (
-                SELECT 1
-                FROM [SQM_CATALOGS].[TBL_BusinessValues] (NOLOCK)
-                WHERE LOWER(businessValueName) = LOWER(@i_businessValueName)
-                  AND businessValueId <> @i_businessValueId
-            )
+        ELSE IF @i_businessValueName IS NOT NULL AND EXISTS (
+            SELECT 1 FROM [SQM_CATALOGS].[TBL_BusinessValues] (NOLOCK)
+            WHERE LOWER(businessValueName) = LOWER(@i_businessValueName) AND businessValueId <> @i_businessValueId
+        )
         BEGIN
             SET @o_Numero = 409;
             SET @o_MensajeUsuario = 'YA EXISTE OTRO BUSINESS VALUE QUE ESTA REGISTRADO CON ESE NOMBRE';
@@ -152,9 +127,7 @@ BEGIN
         ELSE
         BEGIN
             BEGIN TRANSACTION TRX_UPD_BUSINESS_VALUE;
-
             BEGIN TRY
-
                 UPDATE [SQM_CATALOGS].[TBL_BusinessValues]
                 SET businessValueName = COALESCE(@i_businessValueName, businessValueName),
                     businessValueModificationDate = @i_businessValueModificationDate,
@@ -166,25 +139,79 @@ BEGIN
 
                 SET @o_Numero = 200;
                 SET @o_MensajeUsuario = 'BUSINESS VALUE ACTUALIZADO CORRECTAMENTE';
-
             END TRY
             BEGIN CATCH
-
                 ROLLBACK TRANSACTION TRX_UPD_BUSINESS_VALUE;
-
                 SET @o_Numero = 500;
                 SET @o_MensajeUsuario = 'ERROR AL ACTUALIZAR BUSINESS VALUE';
-
-                SET @o_MensajeTecnico = CONCAT_WS(
-                    ' - ',
-                    'ERROR AL ACTUALIZAR BUSINESS VALUE',
-                    ERROR_PROCEDURE(),
-                    ERROR_LINE(),
-                    ERROR_MESSAGE()
-                );
-
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL ACTUALIZAR BUSINESS VALUE', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
             END CATCH
         END
     END
-END 
+
+    -- LISTAR BUSINESS VALUES (Acción S agregada) --
+    ELSE IF @w_Accion = 'S'
+    BEGIN
+        IF ISNULL(@i_PageNumber,0) <= 0
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL NUMERO DE PAGINA ES OBLIGATORIO';
+        END
+        ELSE IF ISNULL(@i_RowsPerPage,0) <= 0
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'LA CANTIDAD DE FILAS ES OBLIGATORIA';
+        END
+        ELSE
+        BEGIN
+            BEGIN TRY
+                SELECT
+                    businessValueId,
+                    businessValueName,
+                    businessValueCreationDate,
+                    businessValueCreatorId,
+                    businessValueModificationDate,
+                    businessValueModificatorId,
+                    businessValueEnable
+                FROM [SQM_CATALOGS].[TBL_BusinessValues] (NOLOCK)
+                ORDER BY businessValueId
+                OFFSET (@i_PageNumber - 1) * @i_RowsPerPage ROWS
+                FETCH NEXT @i_RowsPerPage ROWS ONLY;
+
+                SET @w_totalRows = @@ROWCOUNT;
+
+                IF @w_totalRows > 0
+                BEGIN
+                    SET @o_Numero = 200;
+                    SET @o_MensajeUsuario = 'BUSINESS VALUES LISTADOS CORRECTAMENTE';
+                END
+                ELSE
+                BEGIN
+                    SET @o_Numero = 204;
+                    SET @o_MensajeUsuario = 'NO HAY MAS REGISTROS PARA LISTAR';
+                END
+            END TRY
+            BEGIN CATCH
+                SET @o_Numero = 500;
+                SET @o_MensajeUsuario = 'ERROR AL LISTAR BUSINESS VALUES';
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL LISTAR BUSINESS VALUES', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
+            END CATCH
+        END
+    END
+
+    -- ACCION INVALIDA --
+    ELSE
+    BEGIN
+        SET @o_Numero = 405;
+        SET @o_MensajeUsuario = 'METODO NO HABILITADO';
+        SET @o_MensajeTecnico = 'EL PROCEDIMIENTO ALMACENADO NO TIENE HABILITADA ESA OPCION';
+    END
+
+    -- SELECT FINAL OBLIGATORIO PARA BASEREPOSITORY --
+    SELECT
+        @o_Numero AS status_code,
+        @o_MensajeUsuario AS message_user,
+        @o_MensajeTecnico AS message_tech;
+
+END;
 GO

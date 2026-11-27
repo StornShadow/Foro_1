@@ -1,3 +1,6 @@
+USE [DB_SCRUM_PLANNING]
+GO
+
 CREATE OR ALTER PROC [SQM_GENERAL].[USP_Tasks]
 (
     @i_taskId INT = NULL,
@@ -17,20 +20,18 @@ CREATE OR ALTER PROC [SQM_GENERAL].[USP_Tasks]
     @i_taskModificationDate DATETIME = NULL,
     @i_taskModificatorId INT = NULL,
     @i_taskStatus INT = NULL,
-
     @i_PageNumber INT = NULL,
     @i_RowsPerPage INT = NULL,
-
     @w_Accion CHAR(1),
-
     @o_Numero INT = NULL OUT,
     @o_MensajeTecnico VARCHAR(500) = NULL OUT,
     @o_MensajeUsuario VARCHAR(500) = NULL OUT
 )
 AS
 BEGIN
+    SET NOCOUNT ON;
 
-    DECLARE @w_TotalRows INT;
+    DECLARE @w_totalRows INT;
 
     IF @i_taskCreationDate IS NULL
         SET @i_taskCreationDate = GETDATE();
@@ -38,253 +39,221 @@ BEGIN
     IF @i_taskModificationDate IS NULL
         SET @i_taskModificationDate = GETDATE();
 
+    -- INSERTAR TAREA --
     IF @w_Accion = 'I'
     BEGIN
-
-        IF ISNULL(@i_taskSummary,'') = ''
+        IF ISNULL(@i_taskSummary, '') = ''
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL RESUMEN ES OBLIGATORIO';
+            SET @o_MensajeUsuario = 'EL RESUMEN DE LA TAREA ES OBLIGATORIO';
         END
-
-        ELSE IF ISNULL(@i_taskDescription,'') = ''
+        ELSE IF ISNULL(@i_taskDescription, '') = ''
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'LA DESCRIPCION ES OBLIGATORIA';
+            SET @o_MensajeUsuario = 'LA DESCRIPCION DE LA TAREA ES OBLIGATORIA';
         END
-
-        ELSE IF NOT EXISTS(
-            SELECT 1
-            FROM SQM_SECURITY.TBL_Users
-            WHERE userId = @i_taskOwner
-        )
+        ELSE IF ISNULL(@i_taskOwner, 0) = 0
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL RESPONSABLE NO EXISTE';
+            SET @o_MensajeUsuario = 'EL PROPIETARIO DE LA TAREA ES OBLIGATORIO';
         END
-
-        ELSE IF NOT EXISTS(
-            SELECT 1
-            FROM SQM_GENERAL.TBL_ProductBacklogItems
-            WHERE PBIId = @i_taskParentLink
-        )
+        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_SECURITY].[TBL_Users] (NOLOCK) WHERE userId = @i_taskOwner AND userEnable = 1)
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL PBI NO EXISTE';
+            SET @o_MensajeUsuario = 'EL USUARIO PROPIETARIO NO EXISTE O NO ESTA HABILITADO';
         END
-
-        ELSE IF NOT EXISTS(
-            SELECT 1
-            FROM SQM_CATALOGS.TBL_Status
-            WHERE statusId = @i_taskStatus
-        )
+        ELSE IF ISNULL(@i_taskParentLink, 0) = 0
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL ESTADO NO EXISTE';
+            SET @o_MensajeUsuario = 'EL ENLACE PADRE (PBI) ES OBLIGATORIO';
         END
-
+        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_GENERAL].[TBL_ProductBacklogItems] (NOLOCK) WHERE PBIId = @i_taskParentLink)
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL PRODUCT BACKLOG ITEM PADRE NO EXISTE';
+        END
+        ELSE IF ISNULL(@i_taskActivityType, 0) = 0
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL TIPO DE ACTIVIDAD ES OBLIGATORIO';
+        END
+        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_CATALOGS].[TBL_ActivityTypes] (NOLOCK) WHERE activityTypeId = @i_taskActivityType AND activityTypeEnable = 1)
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL TIPO DE ACTIVIDAD NO EXISTE O NO ESTA HABILITADO';
+        END
+        ELSE IF ISNULL(@i_taskCreatorId, 0) = 0
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL ID DEL CREADOR ES OBLIGATORIO';
+        END
+        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_SECURITY].[TBL_Users] (NOLOCK) WHERE userId = @i_taskCreatorId AND userEnable = 1)
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL USUARIO CREADOR NO EXISTE O NO ESTA HABILITADO';
+        END
+        ELSE IF ISNULL(@i_taskStatus, 0) = 0
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL ESTADO DE LA TAREA ES OBLIGATORIO';
+        END
+        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_CATALOGS].[TBL_Status] (NOLOCK) WHERE statusId = @i_taskStatus AND statusEnable = 1)
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL ESTADO NO EXISTE O NO ESTA HABILITADO';
+        END
         ELSE
         BEGIN
-
             BEGIN TRANSACTION TRX_INS_TASK;
-
             BEGIN TRY
-
-                INSERT INTO SQM_GENERAL.TBL_Tasks
+                INSERT INTO [SQM_GENERAL].[TBL_Tasks]
                 (
-                    taskSummary,
-                    taskDescription,
-                    taskOwner,
-                    taskParentLink,
-                    taskOriginalEstimate,
-                    taskCompletedWork,
-                    taskRemaningWork,
-                    taskStartDate,
-                    taskCompletedDate,
-                    taskDueDate,
-                    taskActivityType,
-                    taskCreationDate,
-                    taskCreatorId,
-                    taskStatus
+                    taskSummary, taskDescription, taskOwner, taskParentLink,
+                    taskOriginalEstimate, taskCompletedWork, taskRemaningWork,
+                    taskStartDate, taskCompletedDate, taskDueDate, taskActivityType,
+                    taskCreationDate, taskCreatorId, taskModificationDate,
+                    taskModificatorId, taskStatus
                 )
                 VALUES
                 (
-                    @i_taskSummary,
-                    @i_taskDescription,
-                    @i_taskOwner,
-                    @i_taskParentLink,
-                    @i_taskOriginalEstimate,
-                    @i_taskCompletedWork,
-                    @i_taskRemaningWork,
-                    @i_taskStartDate,
-                    @i_taskCompletedDate,
-                    @i_taskDueDate,
-                    @i_taskActivityType,
-                    @i_taskCreationDate,
-                    @i_taskCreatorId,
-                    @i_taskStatus
+                    @i_taskSummary, @i_taskDescription, @i_taskOwner, @i_taskParentLink,
+                    @i_taskOriginalEstimate, NULL, @i_taskRemaningWork,
+                    @i_taskStartDate, NULL, @i_taskDueDate, @i_taskActivityType,
+                    @i_taskCreationDate, @i_taskCreatorId, NULL,
+                    NULL, @i_taskStatus
                 );
 
                 COMMIT TRANSACTION TRX_INS_TASK;
 
                 SET @o_Numero = 201;
                 SET @o_MensajeUsuario = 'TAREA REGISTRADA CORRECTAMENTE';
-
             END TRY
             BEGIN CATCH
-
                 ROLLBACK TRANSACTION TRX_INS_TASK;
-
                 SET @o_Numero = 500;
                 SET @o_MensajeUsuario = 'ERROR AL REGISTRAR LA TAREA';
-                SET @o_MensajeTecnico =
-                    CONCAT_WS(' - ',
-                    'ERROR AL REGISTRAR LA TAREA',
-                    ERROR_PROCEDURE(),
-                    ERROR_LINE(),
-                    ERROR_MESSAGE());
-
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL REGISTRAR LA TAREA', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
             END CATCH
-
         END
-
     END
 
+    -- ACTUALIZAR TAREA --
     ELSE IF @w_Accion = 'U'
-BEGIN
-
-    IF ISNULL(@i_taskId,0) = 0
     BEGIN
-        SET @o_Numero = 400;
-        SET @o_MensajeUsuario = 'EL ID DE LA TAREA ES OBLIGATORIO';
+        IF ISNULL(@i_taskId, 0) = 0
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL ID DE LA TAREA ES OBLIGATORIO';
+        END
+        ELSE IF ISNULL(@i_taskModificatorId, 0) = 0
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL ID DEL MODIFICADOR ES OBLIGATORIO';
+        END
+        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_GENERAL].[TBL_Tasks] (NOLOCK) WHERE taskId = @i_taskId)
+        BEGIN
+            SET @o_Numero = 404;
+            SET @o_MensajeUsuario = 'LA TAREA NO EXISTE';
+        END
+        ELSE
+        BEGIN
+            BEGIN TRANSACTION TRX_UPD_TASK;
+            BEGIN TRY
+                UPDATE [SQM_GENERAL].[TBL_Tasks]
+                SET taskSummary = COALESCE(@i_taskSummary, taskSummary),
+                    taskDescription = COALESCE(@i_taskDescription, taskDescription),
+                    taskOwner = COALESCE(@i_taskOwner, taskOwner),
+                    taskParentLink = COALESCE(@i_taskParentLink, taskParentLink),
+                    taskOriginalEstimate = COALESCE(@i_taskOriginalEstimate, taskOriginalEstimate),
+                    taskCompletedWork = COALESCE(@i_taskCompletedWork, taskCompletedWork),
+                    taskRemaningWork = COALESCE(@i_taskRemaningWork, taskRemaningWork),
+                    taskStartDate = COALESCE(@i_taskStartDate, taskStartDate),
+                    taskCompletedDate = COALESCE(@i_taskCompletedDate, taskCompletedDate),
+                    taskDueDate = COALESCE(@i_taskDueDate, taskDueDate),
+                    taskActivityType = COALESCE(@i_taskActivityType, taskActivityType),
+                    taskModificationDate = @i_taskModificationDate,
+                    taskModificatorId = @i_taskModificatorId,
+                    taskStatus = COALESCE(@i_taskStatus, taskStatus)
+                WHERE taskId = @i_taskId;
+
+                COMMIT TRANSACTION TRX_UPD_TASK;
+
+                SET @o_Numero = 200;
+                SET @o_MensajeUsuario = 'TAREA ACTUALIZADA CORRECTAMENTE';
+            END TRY
+            BEGIN CATCH
+                ROLLBACK TRANSACTION TRX_UPD_TASK;
+                SET @o_Numero = 500;
+                SET @o_MensajeUsuario = 'ERROR AL ACTUALIZAR LA TAREA';
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL ACTUALIZAR LA TAREA', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
+            END CATCH
+        END
     END
 
-    ELSE IF ISNULL(@i_taskModificatorId,0) = 0
-    BEGIN
-        SET @o_Numero = 400;
-        SET @o_MensajeUsuario = 'EL MODIFICADOR ES OBLIGATORIO';
-    END
-
-    ELSE IF NOT EXISTS
-    (
-        SELECT 1
-        FROM SQM_GENERAL.TBL_Tasks (NOLOCK)
-        WHERE taskId = @i_taskId
-    )
-    BEGIN
-        SET @o_Numero = 404;
-        SET @o_MensajeUsuario = 'LA TAREA NO EXISTE';
-    END
-
-    ELSE IF @i_taskSummary IS NOT NULL
-        AND EXISTS
-        (
-            SELECT 1
-            FROM SQM_GENERAL.TBL_Tasks (NOLOCK)
-            WHERE LOWER(taskSummary) = LOWER(@i_taskSummary)
-              AND taskId <> @i_taskId
-        )
-    BEGIN
-        SET @o_Numero = 409;
-        SET @o_MensajeUsuario = 'YA EXISTE OTRA TAREA REGISTRADA CON ESE NOMBRE';
-    END
-
-    ELSE
-    BEGIN
-
-        BEGIN TRANSACTION TRX_UPD_TASK;
-
-        BEGIN TRY
-
-            UPDATE SQM_GENERAL.TBL_Tasks
-            SET
-                taskSummary = COALESCE(@i_taskSummary, taskSummary),
-                taskDescription = COALESCE(@i_taskDescription, taskDescription),
-                taskOwner = COALESCE(@i_taskOwner, taskOwner),
-                taskOriginalEstimate = COALESCE(@i_taskOriginalEstimate, taskOriginalEstimate),
-                taskCompletedWork = COALESCE(@i_taskCompletedWork, taskCompletedWork),
-                taskRemaningWork = COALESCE(@i_taskRemaningWork, taskRemaningWork),
-                taskStartDate = COALESCE(@i_taskStartDate, taskStartDate),
-                taskCompletedDate = COALESCE(@i_taskCompletedDate, taskCompletedDate),
-                taskDueDate = COALESCE(@i_taskDueDate, taskDueDate),
-                taskActivityType = COALESCE(@i_taskActivityType, taskActivityType),
-                taskModificationDate = @i_taskModificationDate,
-                taskModificatorId = @i_taskModificatorId,
-                taskStatus = COALESCE(@i_taskStatus, taskStatus)
-            WHERE taskId = @i_taskId;
-
-            COMMIT TRANSACTION TRX_UPD_TASK;
-
-            SET @o_Numero = 200;
-            SET @o_MensajeUsuario = 'TAREA ACTUALIZADA CORRECTAMENTE';
-
-        END TRY
-
-        BEGIN CATCH
-
-            ROLLBACK TRANSACTION TRX_UPD_TASK;
-
-            SET @o_Numero = 500;
-            SET @o_MensajeUsuario = 'ERROR AL ACTUALIZAR TAREA';
-
-            SET @o_MensajeTecnico = CONCAT_WS
-            (
-                ' - ',
-                'ERROR AL ACTUALIZAR TAREA',
-                ERROR_PROCEDURE(),
-                ERROR_LINE(),
-                ERROR_MESSAGE()
-            );
-
-        END CATCH
-
-    END
-
-END
-
+    -- LISTAR TAREAS --
     ELSE IF @w_Accion = 'S'
     BEGIN
+        IF ISNULL(@i_PageNumber,0) <= 0
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL NUMERO DE PAGINA ES OBLIGATORIO';
+        END
+        ELSE IF ISNULL(@i_RowsPerPage,0) <= 0
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'LA CANTIDAD DE FILAS ES OBLIGATORIA';
+        END
+        ELSE
+        BEGIN
+            BEGIN TRY
+                SELECT
+                    taskId, taskSummary, taskDescription, taskOwner, taskParentLink,
+                    taskOriginalEstimate, taskCompletedWork, taskRemaningWork,
+                    taskStartDate, taskCompletedDate, taskDueDate, taskActivityType,
+                    taskCreationDate, taskCreatorId, taskModificationDate,
+                    taskModificatorId, taskStatus
+                FROM [SQM_GENERAL].[TBL_Tasks] (NOLOCK)
+                ORDER BY taskId
+                OFFSET (@i_PageNumber - 1) * @i_RowsPerPage ROWS
+                FETCH NEXT @i_RowsPerPage ROWS ONLY;
 
-        BEGIN TRY
+                SET @w_totalRows = @@ROWCOUNT;
 
-            SELECT *
-            FROM SQM_GENERAL.TBL_Tasks
-            ORDER BY taskId
-            OFFSET (@i_PageNumber - 1) * @i_RowsPerPage ROWS
-            FETCH NEXT @i_RowsPerPage ROWS ONLY;
-
-            SET @w_TotalRows = @@ROWCOUNT;
-
-            IF @w_TotalRows > 0
-            BEGIN
-                SET @o_Numero = 200;
-                SET @o_MensajeUsuario = 'TAREAS LISTADAS CORRECTAMENTE';
-            END
-            ELSE
-            BEGIN
-                SET @o_Numero = 204;
-                SET @o_MensajeUsuario = 'NO HAY MAS REGISTROS';
-            END
-
-        END TRY
-        BEGIN CATCH
-
-            SET @o_Numero = 500;
-            SET @o_MensajeUsuario = 'ERROR AL LISTAR LAS TAREAS';
-            SET @o_MensajeTecnico =
-                CONCAT_WS(' - ',
-                'ERROR AL LISTAR LAS TAREAS',
-                ERROR_PROCEDURE(),
-                ERROR_LINE(),
-                ERROR_MESSAGE());
-
-        END CATCH
-
+                IF @w_totalRows > 0
+                BEGIN
+                    SET @o_Numero = 200;
+                    SET @o_MensajeUsuario = 'TAREAS LISTADAS CORRECTAMENTE';
+                END
+                ELSE
+                BEGIN
+                    SET @o_Numero = 204;
+                    SET @o_MensajeUsuario = 'NO HAY MAS REGISTROS PARA LISTAR';
+                END
+            END TRY
+            BEGIN CATCH
+                SET @o_Numero = 500;
+                SET @o_MensajeUsuario = 'ERROR AL LISTAR LAS TAREAS';
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL LISTAR LAS TAREAS', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
+            END CATCH
+        END
     END
 
-END
-GO
+    -- ACCION INVALIDA --
+    ELSE
+    BEGIN
+        SET @o_Numero = 405;
+        SET @o_MensajeUsuario = 'METODO NO HABILITADO';
+        SET @o_MensajeTecnico = 'EL PROCEDIMIENTO ALMACENADO NO TIENE HABILITADA ESA OPCION';
+    END
 
+    -- SELECT FINAL OBLIGATORIO PARA BASEREPOSITORY --
+    SELECT
+        @o_Numero AS status_code,
+        @o_MensajeUsuario AS message_user,
+        @o_MensajeTecnico AS message_tech;
+
+END;
+GO
 --Integrantes:
 --Elian Osdannis Martinez Rios 230314
 --Fernando Ezequiel Padilla Torrez 230387

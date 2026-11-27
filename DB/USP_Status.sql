@@ -1,3 +1,6 @@
+USE [DB_SCRUM_PLANNING]
+GO
+
 CREATE OR ALTER PROC [SQM_CATALOGS].[USP_Status]
 (
     @i_statusId INT = NULL,
@@ -16,56 +19,49 @@ CREATE OR ALTER PROC [SQM_CATALOGS].[USP_Status]
 )
 AS
 BEGIN
+    SET NOCOUNT ON;
 
     DECLARE @w_totalRows INT;
 
-    -- Si no se recibe fecha de creación, se asigna la fecha actual del servidor.
     IF @i_statusCreationDate IS NULL
         SET @i_statusCreationDate = GETDATE();
 
-    -- Si no se recibe fecha de modificación, se asigna la fecha actual del servidor.
     IF @i_statusModificationDate IS NULL
         SET @i_statusModificationDate = GETDATE();
 
-
-
-    --INSERTAR ESTADO   --
+    -- INSERTAR ESTADO --
     IF @w_Accion = 'I'
     BEGIN
-
-        -- Validación: Nombre obligatorio
         IF ISNULL(@i_statusName,'') = ''
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL NOMBRE DEL ESTADO ES OBLIGATORIO';
         END
-
-        -- Validación: Usuario creador obligatorio
         ELSE IF ISNULL(@i_statusCreatorId,0) = 0
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL ID DEL MODIFICADOR ES OBLIGATORIO';
+            SET @o_MensajeUsuario = 'EL ID DEL CREADOR ES OBLIGATORIO';
         END
-
-        -- Validación: Evitar nombres duplicados
-        ELSE IF EXISTS
-        (
-            SELECT 1
-            FROM [SQM_CATALOGS].[TBL_Status] (NOLOCK)
+        ELSE IF NOT EXISTS (
+            SELECT 1 FROM [SQM_SECURITY].[TBL_Users] (NOLOCK)
+            WHERE userId = @i_statusCreatorId AND userEnable = 1
+        )
+        BEGIN
+            SET @o_Numero = 400;
+            SET @o_MensajeUsuario = 'EL USUARIO CREADOR NO EXISTE';
+        END
+        ELSE IF EXISTS (
+            SELECT 1 FROM [SQM_CATALOGS].[TBL_Status] (NOLOCK)
             WHERE statusName = @i_statusName
         )
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL ESTADO YA EXISTE';
         END
-
         ELSE
         BEGIN
-
             BEGIN TRANSACTION TRX_INS_STATUS;
-
             BEGIN TRY
-
                 INSERT INTO [SQM_CATALOGS].[TBL_Status]
                 (
                     statusName,
@@ -80,7 +76,7 @@ BEGIN
                     @i_statusName,
                     @i_statusCreationDate,
                     @i_statusCreatorId,
-                    @i_statusModificationDate,
+                    NULL,
                     NULL,
                     1
                 );
@@ -89,65 +85,40 @@ BEGIN
 
                 SET @o_Numero = 201;
                 SET @o_MensajeUsuario = 'ESTADO REGISTRADO CORRECTAMENTE';
-
             END TRY
-
             BEGIN CATCH
-
                 ROLLBACK TRANSACTION TRX_INS_STATUS;
-
                 SET @o_Numero = 500;
                 SET @o_MensajeUsuario = 'ERROR AL REGISTRAR EL ESTADO';
-
-                SET @o_MensajeTecnico =
-                CONCAT_WS
-                (
-                    ' - ',
-                    'ERROR AL REGISTRAR EL ESTADO',
-                    ERROR_PROCEDURE(),
-                    ERROR_LINE(),
-                    ERROR_MESSAGE()
-                );
-
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL REGISTRAR EL ESTADO', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
             END CATCH
-
         END
-
     END
 
-
-
- -- ACTUALIZAR ESTADO --
+    -- ACTUALIZAR ESTADO --
     ELSE IF @w_Accion = 'U'
     BEGIN
-        -- Validación: ID obligatorio
-        IF ISNULL(@i_statusId,0) = 0
+        IF ISNULL(@i_statusId, 0) = 0
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL ID DEL ESTADO ES OBLIGATORIO';
         END
-        -- Validación: Usuario modificador obligatorio
-        ELSE IF ISNULL(@i_statusModificatorId,0) = 0
+        ELSE IF ISNULL(@i_statusModificatorId, 0) = 0
         BEGIN
             SET @o_Numero = 400;
-            SET @o_MensajeUsuario = 'EL ID DEL MODIFICADOR DE ESTADO ES OBLIGATORIO';
+            SET @o_MensajeUsuario = 'EL ID DEL MODIFICADOR ES OBLIGATORIO';
         END
-        -- Validación: Verificar existencia
         ELSE IF NOT EXISTS (
-            SELECT 1 
-            FROM [SQM_CATALOGS].[TBL_Status] (NOLOCK) 
+            SELECT 1 FROM [SQM_CATALOGS].[TBL_Status] (NOLOCK)
             WHERE statusId = @i_statusId
         )
         BEGIN
             SET @o_Numero = 404;
             SET @o_MensajeUsuario = 'EL ESTADO NO EXISTE';
         END
-        -- Validación: Evitar duplicados
         ELSE IF @i_statusName IS NOT NULL AND EXISTS (
-            SELECT 1 
-            FROM [SQM_CATALOGS].[TBL_Status] (NOLOCK) 
-            WHERE LOWER(statusName) = LOWER(@i_statusName) 
-              AND statusId <> @i_statusId
+            SELECT 1 FROM [SQM_CATALOGS].[TBL_Status] (NOLOCK)
+            WHERE LOWER(statusName) = LOWER(@i_statusName) AND statusId <> @i_statusId
         )
         BEGIN
             SET @o_Numero = 409;
@@ -157,14 +128,15 @@ BEGIN
         BEGIN
             BEGIN TRANSACTION TRX_UPD_STATUS;
             BEGIN TRY
-                UPDATE [SQM_CATALOGS].[TBL_Status] 
+                UPDATE [SQM_CATALOGS].[TBL_Status]
                 SET statusName = COALESCE(@i_statusName, statusName),
                     statusModificationDate = @i_statusModificationDate,
                     statusModificatorId = @i_statusModificatorId,
-                    statusEnable = COALESCE(@i_statusEnable, statusEnable) 
+                    statusEnable = COALESCE(@i_statusEnable, statusEnable)
                 WHERE statusId = @i_statusId;
 
                 COMMIT TRANSACTION TRX_UPD_STATUS;
+
                 SET @o_Numero = 200;
                 SET @o_MensajeUsuario = 'ESTADO ACTUALIZADO CORRECTAMENTE';
             END TRY
@@ -177,31 +149,24 @@ BEGIN
         END
     END
 
-    --  LISTAR STATUS--    
-
+    -- LISTAR ESTADOS --
     ELSE IF @w_Accion = 'S'
     BEGIN
-
-        -- Validaciones de paginación
         IF ISNULL(@i_PageNumber,0) <= 0
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL NUMERO DE PAGINA ES OBLIGATORIO';
         END
-
         ELSE IF ISNULL(@i_RowsPerPage,0) <= 0
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'LA CANTIDAD DE FILAS ES OBLIGATORIA';
         END
-
         ELSE
         BEGIN
-
             BEGIN TRY
-
                 SELECT
-                    statusId, 
+                    statusId,
                     statusName,
                     statusCreationDate,
                     statusCreatorId,
@@ -225,41 +190,28 @@ BEGIN
                     SET @o_Numero = 204;
                     SET @o_MensajeUsuario = 'NO HAY MAS REGISTROS PARA LISTAR';
                 END
-
             END TRY
-
             BEGIN CATCH
-
                 SET @o_Numero = 500;
                 SET @o_MensajeUsuario = 'ERROR AL LISTAR LOS ESTADOS';
-
-                SET @o_MensajeTecnico =
-                CONCAT_WS
-                (
-                    ' - ',
-                    'ERROR AL LISTAR LOS ESTADOS',
-                    ERROR_PROCEDURE(),
-                    ERROR_LINE(),
-                    ERROR_MESSAGE()
-                );
-
+                SET @o_MensajeTecnico = CONCAT_WS(' - ', 'ERROR AL LISTAR LOS ESTADOS', ERROR_PROCEDURE(), ERROR_LINE(), ERROR_MESSAGE());
             END CATCH
-
         END
-
     END
 
-
-
-        --ACCIÓN NO CONFIGURADA--
+    -- ACCION INVALIDA --
     ELSE
     BEGIN
-
         SET @o_Numero = 405;
         SET @o_MensajeUsuario = 'METODO NO HABILITADO';
-        SET @o_MensajeTecnico = 'EL PROCEDIMIENTO NO TIENE HABILITADA ESA OPCION';
-
+        SET @o_MensajeTecnico = 'EL PROCEDIMIENTO ALMACENADO NO TIENE HABILITADA ESA OPCION';
     END
+
+    -- SELECT FINAL OBLIGATORIO PARA BASEREPOSITORY --
+    SELECT
+        @o_Numero AS status_code,
+        @o_MensajeUsuario AS message_user,
+        @o_MensajeTecnico AS message_tech;
 
 END;
 GO
