@@ -7,10 +7,14 @@ from fastapi import HTTPException
 from fastapi import Query
 
 from application.use_cases.usersUseCase import UserUseCase
-from domain.entities.userModels import UserCreate, UserLogin, UserUpdate
+from domain.entities.UserModels import UserCreate, UserLogin, UserUpdate
 
-from infrastructure.repositories.usersRepository import UserRepository
-from presentation.security import create_access_token, get_admin_user
+from infrastructure.repositories.UsersRepository import UserRepository
+from presentation.security import (
+    create_access_token,
+    get_admin_user,
+    get_current_user,
+)
 
 from presentation.states.generic_states import (
     OperationResponse,
@@ -37,6 +41,7 @@ UserUseCaseDep = Annotated[
     Depends(get_user_use_case)
 ]
 AdminUserDep = Annotated[dict[str, int | str], Depends(get_admin_user)]
+AuthenticatedUserDep = Annotated[dict[str, int | str], Depends(get_current_user)]
 
 
 @router.post(
@@ -113,6 +118,53 @@ def update_user(
         )
 
     return result
+
+@router.get(
+    "/assignees/list",
+    response_model=QueryResponse
+)
+def list_assignees(
+    use_case: UserUseCaseDep,
+    authenticated_user: AuthenticatedUserDep,
+    page_number: Annotated[int, Query(ge=1)] = 1,
+    rows_per_page: Annotated[int, Query(ge=1, le=100)] = 100
+):
+    first_index = (page_number - 1) * rows_per_page
+    last_index = first_index + rows_per_page
+    active_users = []
+    user_page = 1
+    raw_page_size = 100
+
+    while len(active_users) < last_index:
+        result = use_case.list_users(
+            page_number=user_page,
+            rows_per_page=raw_page_size
+        )
+        if result.status_code >= 400:
+            raise HTTPException(
+                status_code=result.status_code,
+                detail=result.message_user
+            )
+
+        page_users = result.data or []
+        active_users.extend(
+            {
+                "userId": user["userId"],
+                "userFullName": user["userFullName"],
+                "userName": user["userName"]
+            }
+            for user in page_users
+            if user.get("userEnable") is True
+        )
+        if len(page_users) < raw_page_size:
+            break
+        user_page += 1
+
+    return QueryResponse(
+        status_code=200,
+        message_user="Responsables consultados correctamente.",
+        data=active_users[first_index:last_index]
+    )
 
 @router.get(
     "/list",

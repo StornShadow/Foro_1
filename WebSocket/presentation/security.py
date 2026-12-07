@@ -2,7 +2,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
-import jwt
+import jwt  
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import InvalidTokenError
@@ -83,8 +83,8 @@ def get_current_user(
         ) from None
 
 
-def get_admin_user(
-    current_user: Annotated[dict[str, int | str], Depends(get_current_user)]
+def require_admin(
+    current_user: dict[str, int | str]
 ) -> dict[str, int | str]:
     try:
         admin_role_id = int(os.getenv("JWT_ADMIN_ROLE_ID", str(TEST_ADMIN_ROLE_ID)))
@@ -100,3 +100,9 @@ def get_admin_user(
             detail="No tienes permisos para esta operación."
         )
     return current_user
+
+
+def get_admin_user(
+    current_user: Annotated[dict[str, int | str], Depends(get_current_user)]
+) -> dict[str, int | str]:
+    return require_admin(current_user)

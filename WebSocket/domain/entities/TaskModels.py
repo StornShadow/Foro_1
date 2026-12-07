@@ -33,7 +33,7 @@ class TaskCreate(BaseModel):
     taskRemaningWork: Optional[Decimal] = None
     taskStartDate: Optional[date] = None
     taskDueDate: Optional[date] = None
-    taskActivityType: Optional[int] = None
+    taskActivityType: int
     taskCreatorId: int
     taskStatus: int
 

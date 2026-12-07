@@ -72,7 +72,7 @@ BEGIN
             SET @o_MensajeUsuario = 'EL CORREO YA EXISTE';
         END;
 
-        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_CATALOGS].[TBL_Roles] (NOLOCK) WHERE rolId = @i_userRolId AND rolEnable = 1)
+        ELSE IF NOT EXISTS (SELECT 1 FROM [SQM_SECURITY].[TBL_Roles] (NOLOCK) WHERE rolId = @i_userRolId AND rolEnable = 1)
         BEGIN
             SET @o_Numero = 400;
             SET @o_MensajeUsuario = 'EL ROL NO EXISTE';
@@ -91,8 +91,8 @@ BEGIN
 
                 CLOSE SYMMETRIC KEY KEY_HASH;
 
-                INSERT INTO [SQM_SECURITY].[TBL_Users](userFullName,userName,userEmail,userPassword,userRolId,userCreationDate,userCreatorId,userEnable)
-                VALUES(@i_userFullName,@i_userName,@i_userEmail,@w_userPasswordEncrypted,@i_userRolId,@i_userCreationDate,@i_userCreatorId,1);
+                INSERT INTO [SQM_SECURITY].[TBL_Users](userFullName,userName,userEmail,userPassword,userRolId,userCreationDate,userCreatorId,userModificationDate,userEnable)
+                VALUES(@i_userFullName,@i_userName,@i_userEmail,@w_userPasswordEncrypted,@i_userRolId,@i_userCreationDate,@i_userCreatorId,@i_userModificationDate,1);
 
                 COMMIT TRANSACTION TRX_INS_USER;
 

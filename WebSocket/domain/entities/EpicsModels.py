@@ -28,7 +28,7 @@ class EpicCreate(BaseModel):
     epicOwner: int
     epicStartDate: Optional[date] = None
     epicDueDate: Optional[date] = None
-    epicPriority: Optional[int] = None
+    epicPriority: int
     epicCreatorId: int
     epicStatus: int
 

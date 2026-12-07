@@ -76,7 +76,7 @@ BEGIN
                     @i_rolName,
                     @i_rolCreationDate,
                     @i_rolCreatorId,
-                    NULL,
+                    @i_rolModificationDate,
                     NULL,
                     1
                 );

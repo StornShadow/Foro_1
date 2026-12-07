@@ -28,7 +28,7 @@ class FeatureCreate(BaseModel):
     featureOwner: int
     featureStartDate: Optional[date] = None
     featureDueDate: Optional[date] = None
-    featurePriority: Optional[int] = None
+    featurePriority: int
     featureCreatorId: int
     featureStatus: int
 

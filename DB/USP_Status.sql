@@ -76,7 +76,7 @@ BEGIN
                     @i_statusName,
                     @i_statusCreationDate,
                     @i_statusCreatorId,
-                    NULL,
+                    @i_statusModificationDate,
                     NULL,
                     1
                 );
